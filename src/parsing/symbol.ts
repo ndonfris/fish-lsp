@@ -2,7 +2,7 @@ import { DocumentSymbol, SymbolKind, WorkspaceSymbol, Location, FoldingRange, Ma
 import { SyntaxNode } from 'web-tree-sitter';
 import { DefinitionScope } from '../utils/definition-scope';
 import { LspDocument } from '../document';
-import { containsNode, getChildNodes, getParentNodes, getRange, nodesGen } from '../utils/tree-sitter';
+import { containsNode, getChildNodes, getRange, nodesGen } from '../utils/tree-sitter';
 import { findSetChildren, processSetCommand } from './set';
 import { processReadCommand } from './read';
 import { isFunctionVariableDefinitionName, processArgvDefinition, processFunctionDefinition } from './function';
@@ -15,7 +15,7 @@ import { config } from '../config';
 import { flattenNested } from '../utils/flatten';
 import { uriToPath } from '../utils/translation';
 import { FishString } from './string';
-import { findParentFunction, getCommandNameText, isCommand, isCommandWithName, isEmptyString, isFunctionDefinitionName, isOption, isScope, isVariableDefinitionName } from '../utils/node-types';
+import { findParentFunction, findParentScope, getCommandNameText, isCommand, isCommandWithName, isEmptyString, isFunctionDefinitionName, isOption, isVariableDefinitionName } from '../utils/node-types';
 import { SyncFileHelper } from '../utils/file-operations';
 import { isExportVariableDefinitionName, processExportCommand } from './export';
 import { CompletionSymbol, isCompletionCommandDefinition, isCompletionSymbol } from './complete';
@@ -216,8 +216,8 @@ export class FishSymbol {
       if (node.startIndex <= this.node.startIndex) continue;
 
       // The erase must occur in the same nearest lexical scope as the definition.
-      const nearestScope = getParentNodes(node).find(parent => isScope(parent));
-      if (!nearestScope || !nearestScope.equals(this.scopeNode)) continue;
+      const nearestScope = findParentScope(node);
+      if (!nearestScope.equals(this.scopeNode)) continue;
 
       const args = node.childrenForFieldName('argument');
       if (!args.some(arg => isMatchingOption(arg, eraseOption))) continue;

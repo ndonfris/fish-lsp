@@ -1,5 +1,5 @@
 import { SyntaxNode } from 'web-tree-sitter';
-import { isOption, isCommandWithName, isTopLevelDefinition, findParentCommand, isConditionalCommand, hasParentFunction, findParentWithFallback, isFunctionDefinition, isScope } from '../utils/node-types';
+import { isOption, isCommandWithName, isTopLevelDefinition, findParentCommand, isConditionalCommand, hasParentFunction, findParentScope, findParentWithFallback, isFunctionDefinition } from '../utils/node-types';
 import { Option, findOptions, findOptionsSet, isMatchingOption } from './options';
 import { LspDocument } from '../document';
 import { FishSymbol, ModifierScopeTag, SetModifierToScopeTag } from './symbol';
@@ -158,7 +158,7 @@ function findParentScopeNode(commandNode: SyntaxNode, modifier: ModifierScopeTag
     case 'inherit':
     case 'local':
     default:
-      return findParentWithFallback(commandNode, (n) => isScope(n));
+      return findParentScope(commandNode);
   }
 }
 

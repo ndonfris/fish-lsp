@@ -145,7 +145,7 @@ function findScopeFromFlag(node: SyntaxNode, flag: VariableDefinitionFlag) {
       scopeFlag = 'universal';
       break;
     case 'local':
-      scopeNode = firstAncestorMatch(node, NodeTypes.isScope);
+      scopeNode = NodeTypes.findParentScope(node);
       //scopeFlag = 'local'
       break;
     case 'function':
@@ -161,11 +161,11 @@ function findScopeFromFlag(node: SyntaxNode, flag: VariableDefinitionFlag) {
       }
       break;
     case 'inherit':
-      scopeNode = firstAncestorMatch(node, NodeTypes.isScope);
+      scopeNode = NodeTypes.findParentScope(node);
       scopeFlag = 'inherit';
       break;
     default:
-      scopeNode = firstAncestorMatch(node, NodeTypes.isScope);
+      scopeNode = NodeTypes.findParentScope(node);
       //scopeFlag = 'local'
       break;
   }
