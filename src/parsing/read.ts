@@ -1,6 +1,6 @@
 import { SyntaxNode } from 'web-tree-sitter';
 import { Option, isMatchingOption, findMatchingOptions, findOptionsSet } from './options';
-import { isOption, isCommandWithName, isString, isTopLevelDefinition, isProgram, isFunctionDefinition, hasParentFunction, findParentWithFallback, isScope, isInvalidVariableName } from '../utils/node-types';
+import { isOption, isCommandWithName, isString, isTopLevelDefinition, isProgram, isFunctionDefinition, hasParentFunction, findParentScope, findParentWithFallback, isInvalidVariableName } from '../utils/node-types';
 import { FishSymbol, ModifierScopeTag, SetModifierToScopeTag } from './symbol';
 import { LspDocument } from '../document';
 import { DefinitionScope } from '../utils/definition-scope';
@@ -161,7 +161,7 @@ function findReadParent(node: SyntaxNode, scopeModifier: ModifierScopeTag): Synt
       return findParentWithFallback(node, (n) => isFunctionDefinition(n) || isProgram(n));
     case 'local':
     default:
-      return findParentWithFallback(node, (n) => isScope(n));
+      return findParentScope(node);
   }
 }
 

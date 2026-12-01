@@ -697,6 +697,75 @@ export function findParentWithFallback(node: SyntaxNode, callbackfn: (n: SyntaxN
   return node.tree.rootNode;
 }
 
+/**
+ * Checks whether `child` (an immediate child of `block`, where `block` is an
+ * `if_statement`, `else_if_clause`, or `while_statement`) belongs to the
+ * condition header rather than the body.
+ *
+ * In Fish, `if`/`else if`/`while` conditions — including any leading `and`/`or`
+ * `conditional_execution` siblings chained onto the condition — execute in the
+ * enclosing block scope before the statement pushes its own local block.
+ */
+function isHeaderConditionChild(block: SyntaxNode, child: SyntaxNode): boolean {
+  const condition = block.childForFieldName('condition');
+  if (!condition) return false;
+  if (child.equals(condition)) return true;
+
+  if (child.type !== 'conditional_execution') return false;
+  const firstType = child.firstChild?.type;
+  if (firstType !== 'and' && firstType !== 'or') return false;
+
+  let cursor: SyntaxNode | null = condition.nextNamedSibling;
+  while (cursor) {
+    if (cursor.equals(child)) return true;
+    if (cursor.type === 'comment') {
+      cursor = cursor.nextNamedSibling;
+      continue;
+    }
+    if (
+      cursor.type === 'conditional_execution'
+      && (cursor.firstChild?.type === 'and' || cursor.firstChild?.type === 'or')
+    ) {
+      cursor = cursor.nextNamedSibling;
+      continue;
+    }
+    break;
+  }
+  return false;
+}
+
+/**
+ * Finds the nearest enclosing local scope node (`isScope`) for `node`, skipping
+ * any `if_statement` or `while_statement` whose condition header contains `node`
+ * (since condition expressions evaluate in the enclosing scope before the block
+ * scope is entered).
+ */
+export function findParentScope(node: SyntaxNode): SyntaxNode {
+  let current: SyntaxNode | null = node;
+  let previousChild: SyntaxNode | null = null;
+  let skipEnclosingIf = false;
+
+  while (current !== null) {
+    if (previousChild && current.type === 'else_if_clause' && isHeaderConditionChild(current, previousChild)) {
+      skipEnclosingIf = true;
+    } else if (current.type === 'if_statement') {
+      const inCondition = skipEnclosingIf || previousChild !== null && isHeaderConditionChild(current, previousChild);
+      skipEnclosingIf = false;
+      if (!inCondition) return current;
+    } else if (current.type === 'while_statement') {
+      if (!previousChild || !isHeaderConditionChild(current, previousChild)) {
+        return current;
+      }
+    } else if (isScope(current)) {
+      return current;
+    }
+
+    previousChild = current;
+    current = current.parent;
+  }
+  return node.tree.rootNode;
+}
+
 export function hasParentFunction(node: SyntaxNode) {
   let currentNode: SyntaxNode = node;
   while (currentNode !== null) {

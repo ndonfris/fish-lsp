@@ -2,7 +2,7 @@ import { SyntaxNode } from 'web-tree-sitter';
 import { Position, Range } from 'vscode-languageserver';
 import { LspDocument } from '../document';
 import { FishSymbol } from './symbol';
-import { findParentWithFallback, isCommandWithName, isEndStdinCharacter, isOption, isScope } from '../utils/node-types';
+import { findParentScope, isCommandWithName, isEndStdinCharacter, isOption } from '../utils/node-types';
 import { getRange } from '../utils/tree-sitter';
 import { DefinitionScope } from '../utils/definition-scope';
 import { Option, isMatchingOption } from './options';
@@ -201,7 +201,7 @@ export function processStringRegexCommand(
   const captures = parseNamedCaptureGroups(patternText);
   if (captures.length === 0) return [];
 
-  const scopeNode = findParentWithFallback(node, (n) => isScope(n));
+  const scopeNode = findParentScope(node);
   const scope = DefinitionScope.create(scopeNode, 'local');
 
   return captures.map((capture) => FishSymbol.fromObject({
