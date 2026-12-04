@@ -42,12 +42,20 @@ export const SetModifiers = [
   Option.create('-l', '--local'),
 ];
 
+const SetQueryOption = Option.create('-q', '--query');
+const SetNonDefinitionOptions = [
+  SetQueryOption,
+  Option.create('-n', '--names'),
+  Option.create('-S', '--show'),
+  Option.create('-e', '--erase'),
+];
+
 export function isSetDefinition(node: SyntaxNode) {
-  return isCommandWithName(node, 'set') && !node.children.some(child => isMatchingOption(child, Option.create('-q', '--query'), Option.create('-n', '--names'), Option.create('-S', '--show'), Option.create('-e', '--erase')));
+  return isCommandWithName(node, 'set') && !node.children.some(child => isMatchingOption(child, ...SetNonDefinitionOptions));
 }
 
 export function isSetQueryDefinition(node: SyntaxNode) {
-  return isCommandWithName(node, 'set') && node.children.some(child => isMatchingOption(child, Option.create('-q', '--query')));
+  return isCommandWithName(node, 'set') && node.children.some(child => isMatchingOption(child, SetQueryOption));
 }
 
 export function getSetCommandScopeTag(document: LspDocument, node: SyntaxNode): ScopeTag | null {
@@ -79,27 +87,32 @@ export function setCommandHasExplicitScopeModifier(node: SyntaxNode): boolean {
  * set -g -x foo '...'
  *           ^-- cursor is here
  */
-export function isSetVariableDefinitionName(node: SyntaxNode, excludeQuery = true) {
-  let setCommandNode: SyntaxNode | null = null;
-  if (node.parent && isCommandWithName(node.parent, 'set')) {
-    setCommandNode = node.parent;
+export function isSetVariableDefinitionName(node: SyntaxNode, excludeQuery = true): boolean {
+  const parent = node.parent;
+  if (!parent) return false;
+  // The name is the first non-option argument, or the first named child of it when it
+  // is a concatenation (`set -e PATH[1]`). Position is checked before the flag scan.
+  let setCommandNode: SyntaxNode;
+  let argumentNode: SyntaxNode;
+  if (isCommandWithName(parent, 'set')) {
+    if (isOption(node)) return false;
+    setCommandNode = parent;
+    argumentNode = node;
   } else if (
-    node.parent?.type === 'concatenation'
-    && node.parent.parent
-    && isCommandWithName(node.parent.parent, 'set')
+    parent.type === 'concatenation'
+    && parent.parent
+    && isCommandWithName(parent.parent, 'set')
   ) {
-    // `set -e PATH[1]` -> `PATH` is the first named child of a concatenation argument.
-    setCommandNode = node.parent.parent;
+    if (!parent.firstNamedChild?.equals(node)) return false;
+    setCommandNode = parent.parent;
+    argumentNode = parent;
+  } else {
+    return false;
   }
 
-  if (!setCommandNode) return false;
-  if (excludeQuery && !isSetDefinition(setCommandNode)) return false;
-  if (excludeQuery && isSetQueryDefinition(setCommandNode)) return false;
-  const searchNodes = findSetChildren(setCommandNode);
-  const definitionNode = searchNodes.find(n => !isOption(n));
-  if (!definitionNode) return false;
-  if (definitionNode.equals(node)) return true;
-  return definitionNode.type === 'concatenation' && definitionNode.firstNamedChild?.equals(node);
+  const definitionNode = setCommandNode.childrenForFieldName('argument').find(n => !isOption(n));
+  if (!definitionNode?.equals(argumentNode)) return false;
+  return !excludeQuery || isSetDefinition(setCommandNode);
 }
 
 function getFallbackModifierScope(document: LspDocument, node: SyntaxNode) {

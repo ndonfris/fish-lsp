@@ -202,10 +202,29 @@ export function isFunctionDefinitionName(node: SyntaxNode) {
  * Currently doesn't check for `--on-variable`, because it should be inherited
  */
 export function isFunctionVariableDefinitionName(node: SyntaxNode) {
+  return isFunctionHeaderValueOf(node, FunctionVariableDefinitionOptions);
+}
+
+/**
+ * checks if a node is an event name of a function definition
+ * function foo --on-event bar
+ *                         ^--- here
+ */
+export function isFunctionEventDefinitionName(node: SyntaxNode) {
+  return isFunctionHeaderValueOf(node, FunctionEventDefinitionOptions);
+}
+
+const FunctionVariableDefinitionOptions = FunctionOptions.filter(option => option.equalsRawOption('-a', '-V'));
+const FunctionEventDefinitionOptions = FunctionOptions.filter(option => option.equalsRawOption('-e'));
+
+/** Same answer as looking `node` up in `findFunctionOptionNamedArguments()`, without parsing the whole header. */
+function isFunctionHeaderValueOf(node: SyntaxNode, options: Option[]) {
   if (!node.parent || !isFunctionDefinition(node.parent)) return false;
-  const { variableNodes } = findFunctionOptionNamedArguments(node.parent);
-  const definitionNode = variableNodes.find(n => n.equals(node));
-  return !!definitionNode && definitionNode.equals(node);
+  if (isEscapeSequence(node) || isNewline(node)) return false;
+  // Membership first: `isSet` would also accept a body statement after `-a x`, and
+  // body statements can have long text.
+  if (!node.parent.childrenForFieldName('option').some(n => n.equals(node))) return false;
+  return options.some(option => option.isSet(node));
 }
 
 /**

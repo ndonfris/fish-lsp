@@ -636,7 +636,6 @@ export function isVariableDefinitionWithExpansionCharacter(node: SyntaxNode, def
   if (!isVariableDefinitionName(node)) return false;
   const parent = findParentCommand(node);
   if (parent && isCommandWithName(parent, 'set', 'read')) {
-    if (!isVariableDefinitionName(node)) return false;
     const name = node.text.startsWith('$') ? node.text.slice(1) : node.text;
     if (!name || name.length === 0) return false;
 

@@ -1,12 +1,12 @@
 import { SyntaxNode } from 'web-tree-sitter';
-import { isCommandWithName, isFunctionDefinition } from '../utils/node-types';
+import { isCommandWithName } from '../utils/node-types';
 import { FishSymbol } from './symbol';
 import { DefinitionScope, ScopeTag } from '../utils/definition-scope';
 import { LspDocument } from '../document';
 import { getRange } from '../utils/tree-sitter';
 import { md } from '../utils/markdown-builder';
 import { unindentNestedSyntaxNode } from './symbol-detail';
-import { findFunctionOptionNamedArguments } from './function';
+import { isFunctionEventDefinitionName } from './function';
 import { CommandWordReferenceRules } from './word-references';
 
 /**
@@ -62,11 +62,7 @@ function findEmittedEventDefinitionName(node: SyntaxNode): SyntaxNode | undefine
  */
 export function isGenericFunctionEventHandlerDefinitionName(node: SyntaxNode): boolean {
   if (!node.parent || !node.isNamed) return false;
-
-  // Check if the parent is a function definition with an event handler option
-  if (!isFunctionDefinition(node.parent)) return false;
-  const { eventNodes } = findFunctionOptionNamedArguments(node.parent);
-  return eventNodes.some(eventNode => eventNode.equals(node));
+  return isFunctionEventDefinitionName(node);
 }
 
 /**
