@@ -328,27 +328,36 @@ export function isReferenceCandidateNode(node: SyntaxNode): boolean {
 }
 
 /**
- * Single-pass equivalent of
- * `isReferenceCandidateNode(node) ? extractReferenceCandidateNames(node) : []`.
- *
- * For string/concatenation nodes the previous two-call form parsed embedded
- * commands twice (`FishString.extractCommands` ran in the gate *and* in the
- * extractor); this computes them once. Non-string nodes reuse the existing
- * gate + extractor, which don't double-parse. Returns `[]` for non-candidates.
+ * Equivalent of
+ * `isReferenceCandidateNode(node) ? extractReferenceCandidateNames(node) : []`,
+ * with `text` and `type` read once. Strings parse embedded commands once, and
+ * plain words and variables return directly since both helpers agree on them.
+ * Returns `[]` for non-candidates.
  */
 export function referenceCandidateNamesFor(node: SyntaxNode): string[] {
-  if (!node || !node.isNamed || !node.text?.trim()) return [];
+  if (!node || !node.isNamed) return [];
+  const text = node.text;
+  if (!text?.trim()) return [];
+  const type = node.type;
 
-  if (isString(node) || node.type === 'concatenation') {
+  if (type === 'double_quote_string' || type === 'single_quote_string' || type === 'concatenation') {
     const cmds = FishString.extractCommands(node);
     const variables = stringVariables(node).map(v => v.name);
     if (cmds.length === 0 && variables.length === 0) return []; // gate: not a reference candidate
     const names = new Set<string>([...cmds, ...variables]);
-    if (node.text.startsWith('-')) {
-      const equalsIndex = node.text.indexOf('=');
-      if (equalsIndex > 0) names.add(node.text.slice(0, equalsIndex));
+    if (text.startsWith('-')) {
+      const equalsIndex = text.indexOf('=');
+      if (equalsIndex > 0) names.add(text.slice(0, equalsIndex));
     }
     return [...names];
+  }
+
+  // Not an option (no leading '-') and no '=', so every branch yields [text].
+  if ((type === 'word' || type === 'variable_name') && !text.startsWith('-') && !text.includes('=')) {
+    return [text];
+  }
+  if (type === 'variable_expansion' && text.startsWith('$')) {
+    return [text.slice(1)];
   }
 
   if (!isReferenceCandidateNode(node)) return [];
@@ -724,12 +733,13 @@ export class FishReferenceCandidateCache {
     lookup: (name: string) => FishReferenceCandidate[],
     symbol: FishSymbol,
   ): FishReferenceCandidate[] {
-    const seen = new Set<string>();
+    // Each id maps to one stored candidate, so identity matches id equality.
+    const seen = new Set<FishReferenceCandidate>();
     const results: FishReferenceCandidate[] = [];
     for (const name of FishReferenceCandidateCache.namesFor(symbol)) {
       for (const candidate of lookup(name)) {
-        if (seen.has(candidate.id)) continue;
-        seen.add(candidate.id);
+        if (seen.has(candidate)) continue;
+        seen.add(candidate);
         results.push(candidate);
       }
     }
@@ -800,23 +810,24 @@ export class FishReferenceCandidateCache {
 
       for (const name of names) {
         const candidate = new FishReferenceCandidate(document, node, name);
-        this.byId.set(candidate.id, candidate);
+        const id = candidate.id;
+        this.byId.set(id, candidate);
 
         let nameBucket = this.idsByName.get(name);
         if (!nameBucket) {
           nameBucket = new Set();
           this.idsByName.set(name, nameBucket);
         }
-        nameBucket.add(candidate.id);
+        nameBucket.add(id);
 
         let documentNameBucket = documentNameBuckets.get(name);
         if (!documentNameBucket) {
           documentNameBucket = new Set();
           documentNameBuckets.set(name, documentNameBucket);
         }
-        documentNameBucket.add(candidate.id);
+        documentNameBucket.add(id);
 
-        uriBucket.add(candidate.id);
+        uriBucket.add(id);
       }
     }
 
