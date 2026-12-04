@@ -211,13 +211,9 @@ export class FishSymbol {
     }
 
     const eraseOption = Option.create('-e', '--erase');
-    for (const node of nodesGen(this.scopeNode)) {
+    for (const node of this.scopeNode.descendantsOfType('command')) {
       if (!isCommandWithName(node, eraseCommand)) continue;
       if (node.startIndex <= this.node.startIndex) continue;
-
-      // The erase must occur in the same nearest lexical scope as the definition.
-      const nearestScope = findParentScope(node);
-      if (!nearestScope.equals(this.scopeNode)) continue;
 
       const args = node.childrenForFieldName('argument');
       if (!args.some(arg => isMatchingOption(arg, eraseOption))) continue;
@@ -230,6 +226,10 @@ export class FishSymbol {
       const eraseTargets = args.filter(arg => !isOption(arg));
 
       if (eraseTargets.some(target => target.text === this.name)) {
+        // The erase must occur in the same nearest lexical scope as the definition.
+        // Checked after the cheap filters since it walks up the parent chain.
+        if (!findParentScope(node).equals(this.scopeNode)) continue;
+
         // Scope-aware: an erase that names a scope only ends a variable of that
         // scope. `set -el foo` erases the local `foo`, leaving an outer global
         // `foo` alive; `set -eg foo` erases the global. An erase with no scope
