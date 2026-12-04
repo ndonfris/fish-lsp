@@ -119,6 +119,9 @@ namespace StructuralKeywords {
     '||',
   ]);
 
+  /** Every node type `targetNode()` can return a node for. */
+  export const nodeTypes = new Set(['command', 'word', '!', '{', '}', ...COMMAND, ...CHAR_SEQUENCE]);
+
   /**
    * Normalize the command name from either a full `command` node or its command
    * name child so the rest of the namespace can classify both shapes uniformly.
@@ -347,7 +350,12 @@ function variableExpansionNodeToSemanticToken(
 
 type isNodeMatch = (node: SyntaxNode) => boolean;
 type nodeToTokenFunc = (node: SyntaxNode, ctx: SemanticTokenContext) => void;
-type NodeToToken = [isNodeMatch, nodeToTokenFunc];
+// The optional set lists every node type the matcher can accept, so other nodes skip it
+type NodeToToken = [isNodeMatch, nodeToTokenFunc, Set<string>?];
+
+const commandType = new Set(['command']);
+const commentType = new Set(['comment']);
+const wordType = new Set(['word']);
 
 const nodeToTokenHandler: NodeToToken[] = [
   // `#!/usr/bin/env fish`
@@ -355,7 +363,7 @@ const nodeToTokenHandler: NodeToToken[] = [
     ctx.tokens.push(
       SemanticToken.fromNode(n, FishSemanticTokens.types.decorator, 0),
     );
-  }],
+  }, commentType],
 
   // `# @fish-lsp-disable ...` - only highlight the @fish-lsp-* part
   [isDiagnosticComment, (n, ctx) => {
@@ -366,7 +374,7 @@ const nodeToTokenHandler: NodeToToken[] = [
         0,
       ),
     );
-  }],
+  }, commentType],
 
   // Special handling for `[` test command - highlight opening [ and closing ]
   // Example: [ -f /tmp/foo.fish ] or [ -n "string" ]
@@ -393,7 +401,7 @@ const nodeToTokenHandler: NodeToToken[] = [
         );
       }
     }
-  }],
+  }, commandType],
 
   // Structural keywords: `if`, `for`, `function`, `alias`, etc.
   [isStructuralKeyword, (n, ctx) => {
@@ -402,7 +410,7 @@ const nodeToTokenHandler: NodeToToken[] = [
     ctx.tokens.push(
       SemanticToken.fromNode(targetNode, FishSemanticTokens.types.keyword, 0),
     );
-  }],
+  }, StructuralKeywords.nodeTypes],
 
   // Builtin functions: `echo`, `set`, `path`, `source`, etc.
   // These are commands from `builtin -n` but not structural keywords
@@ -433,7 +441,7 @@ const nodeToTokenHandler: NodeToToken[] = [
         subcommandCache.requestPopulate(cmd.text);
       }
     }
-  }],
+  }, commandType],
 
   // `true`/`false` used as literal argument values rather than command names.
   // `set fish_lsp_single_workspace_support 'true'`
@@ -449,7 +457,7 @@ const nodeToTokenHandler: NodeToToken[] = [
 
     const text = getTextMatchPositions(n, /\b(?:true|false)\b/);
     ctx.tokens.push(...createTokensFromMatches(text, semanticType, modifiers));
-  }],
+  }, new Set(['word', 'double_quote_string', 'single_quote_string'])],
 
   // User-defined or fish-shipped function calls
   [isUserFunction, (n, ctx) => {
@@ -511,7 +519,7 @@ const nodeToTokenHandler: NodeToToken[] = [
         subcommandCache.requestPopulate(cmd.text);
       }
     }
-  }],
+  }, commandType],
 
   // set query/erase/show variable targets (e.g. `set -q/-e/-S PATH`) are variable
   // references, but they are not represented as FishSymbol definitions.
@@ -534,7 +542,7 @@ const nodeToTokenHandler: NodeToToken[] = [
     ctx.tokens.push(
       SemanticToken.fromNode(n, FishSemanticTokens.types.variable, modifiers),
     );
-  }],
+  }, wordType],
 
   // variable expansions
   [isVariableExpansion, (n, ctx) => {
@@ -546,21 +554,21 @@ const nodeToTokenHandler: NodeToToken[] = [
     if (token) {
       ctx.tokens.push(token);
     }
-  }],
+  }, new Set(['variable_expansion'])],
 
   // special end-of-stdin character `--`
   [isEndStdinCharacter, (n, ctx) => {
     ctx.tokens.push(
       SemanticToken.fromNode(n, FishSemanticTokens.types.operator, 0),
     );
-  }],
+  }, wordType],
 
   // number literals: integers and floats
   [(n) => n.type === 'integer' || n.type === 'float', (n, ctx) => {
     ctx.tokens.push(
       SemanticToken.fromNode(n, FishSemanticTokens.types.number, 0),
     );
-  }],
+  }, new Set(['integer', 'float'])],
 
 ];
 
@@ -596,7 +604,9 @@ export function getSemanticTokensSimplest(analyzedDoc: EnsuredAnalyzeDocument, r
     }
     // ^^^ consider avoiding this till the end to limit runtime complexity? ^^^
 
-    nodeToTokenHandler.find(([isMatch, toToken]) => {
+    const type = node.type;
+    nodeToTokenHandler.find(([isMatch, toToken, types]) => {
+      if (types && !types.has(type)) return false;
       if (isMatch(node)) {
         toToken(node, ctx);
         return true; // Stop searching once we find a match
